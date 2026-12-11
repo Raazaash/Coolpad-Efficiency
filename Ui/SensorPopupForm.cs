@@ -188,6 +188,14 @@ internal sealed class SensorPopupForm : Form
             }
         }
 
+        if (snapshot.Error is not null)
+        {
+            Label note = CreateLabel(snapshot.Error, _rowFont, Palette.Muted);
+            note.Margin = new Padding(0, 10, 0, 0);
+            _layout.Controls.Add(note, 0, row);
+            _layout.SetColumnSpan(note, 2);
+        }
+
         _layout.ResumeLayout(true);
     }
 
@@ -233,7 +241,8 @@ internal sealed class SensorPopupForm : Form
     {
         return string.Join(
             '|',
-            snapshot.Groups.Select(g => $"{g.Name}:{string.Join(',', g.Readings.Select(r => r.Key))}"));
+            snapshot.Groups.Select(g => $"{g.Name}:{string.Join(',', g.Readings.Select(r => r.Key))}")) +
+            $"#{snapshot.Error}";
     }
 
     protected override void Dispose(bool disposing)

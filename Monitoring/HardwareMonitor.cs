@@ -31,6 +31,7 @@ internal sealed class HardwareMonitor : IDisposable
     private readonly TimeSpan _interval;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly UpdateVisitor _visitor = new();
+    private readonly AcpiThermalReader _acpiThermal = new();
     private readonly Task _pollingTask;
 
     public HardwareMonitor(TimeSpan interval)
@@ -90,6 +91,7 @@ internal sealed class HardwareMonitor : IDisposable
         {
             // Closing releases the kernel driver; skipping it leaves the driver service locked.
             computer.Close();
+            _acpiThermal.Dispose();
         }
     }
 
@@ -99,10 +101,11 @@ internal sealed class HardwareMonitor : IDisposable
         SnapshotUpdated?.Invoke(snapshot);
     }
 
-    private static MonitorSnapshot BuildSnapshot(Computer computer)
+    private MonitorSnapshot BuildSnapshot(Computer computer)
     {
         List<HardwareReadings> groups = [];
         float? primaryTemperature = null;
+        bool anyFan = false;
 
         foreach (IHardware hardware in computer.Hardware)
         {
@@ -122,7 +125,9 @@ internal sealed class HardwareMonitor : IDisposable
                 }
             }
 
-            readings.AddRange(SelectFans(sensors));
+            List<SensorReading> fans = SelectFans(sensors).ToList();
+            anyFan |= fans.Count > 0;
+            readings.AddRange(fans);
 
             if (readings.Count > 0)
             {
@@ -130,7 +135,27 @@ internal sealed class HardwareMonitor : IDisposable
             }
         }
 
-        return new MonitorSnapshot(groups, primaryTemperature, null);
+        // Ring 0 access supplies CPU package temperature and every fan tachometer. Losing both
+        // at once means the driver did not load, which on current Windows builds is normally the
+        // vulnerable driver blocklist rather than a hardware limitation.
+        bool ringZeroMissing = primaryTemperature is null && !anyFan;
+
+        if (primaryTemperature is null)
+        {
+            IReadOnlyList<SensorReading> zones = _acpiThermal.Read();
+
+            if (zones.Count > 0)
+            {
+                groups.Insert(0, new HardwareReadings("ACPI thermal zones", zones));
+                primaryTemperature = zones.Max(z => z.Value);
+            }
+        }
+
+        string? error = ringZeroMissing
+            ? "Kernel driver blocked: CPU and fan sensors unavailable."
+            : null;
+
+        return new MonitorSnapshot(groups, primaryTemperature, error);
     }
 
     private static void CollectSensors(IHardware hardware, List<ISensor> target)

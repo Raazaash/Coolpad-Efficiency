@@ -32,6 +32,12 @@ if not exist "%EXE%" (
     )
 )
 
+rem "run.bat acpi" checks the driverless temperature source only, without extracting any driver.
+if /i "%~1"=="acpi" (
+    "%EXE%" --acpi
+    exit /b 0
+)
+
 rem "run.bat diag" writes an unfiltered dump of everything the library can see.
 if /i "%~1"=="diag" (
     "%EXE%" --diag

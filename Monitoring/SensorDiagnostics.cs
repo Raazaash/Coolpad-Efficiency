@@ -42,6 +42,24 @@ internal static class SensorDiagnostics
             }
 
             builder.AppendLine();
+            builder.AppendLine("=== ACPI THERMAL ZONES (no driver required) ===");
+
+            using (AcpiThermalReader thermal = new())
+            {
+                IReadOnlyList<SensorReading> zones = thermal.Read();
+
+                if (zones.Count == 0)
+                {
+                    builder.AppendLine("  none reported");
+                }
+
+                foreach (SensorReading zone in zones)
+                {
+                    builder.AppendLine($"  {zone.Name,-28} {zone.Value:0.##} C   ({zone.Key})");
+                }
+            }
+
+            builder.AppendLine();
             builder.AppendLine("=== LIBRARY REPORT ===");
             builder.AppendLine(computer.GetReport());
         }

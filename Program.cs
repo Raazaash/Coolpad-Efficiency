@@ -8,6 +8,12 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Any(a => a.Equals("--acpi", StringComparison.OrdinalIgnoreCase)))
+        {
+            RunAcpiProbe();
+            return;
+        }
+
         if (args.Any(a => a.Equals("--diag", StringComparison.OrdinalIgnoreCase)))
         {
             RunDiagnostics();
@@ -26,6 +32,22 @@ internal static class Program
 
         using TrayApplicationContext context = new();
         Application.Run(context);
+    }
+
+    /// <summary>
+    /// Queries thermal zones only. This never opens the Computer object, so no kernel driver is
+    /// extracted and no antivirus detection is triggered.
+    /// </summary>
+    private static void RunAcpiProbe()
+    {
+        using AcpiThermalReader reader = new();
+        IReadOnlyList<SensorReading> zones = reader.Read();
+
+        string message = zones.Count == 0
+            ? "No ACPI thermal zones are exposed by this firmware."
+            : string.Join(Environment.NewLine, zones.Select(z => $"{z.Name}: {z.Value:0.#} °C"));
+
+        MessageBox.Show(message, "Coolpad Efficiency - thermal zones", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private static void RunDiagnostics()
